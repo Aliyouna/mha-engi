@@ -1,0 +1,608 @@
+import React, { useState, useEffect, useCallback } from 'react';
+
+// --- API Configuration ---
+const IMAGE_MODEL = "gemini-2.5-flash-image-preview";
+const TEXT_MODEL = "gemini-2.5-flash-preview-09-2025";
+const API_KEY = ""; // Provided by environment
+
+// --- Translation Data ---
+const translations = {
+    am: {
+        brandName: "MHA መቀየሪያ",
+        langToggle: "English",
+        section1Title: "1. ፎቶ ወይም ስዕል ይምረጡ",
+        fileInputLabel: "እባዎን የ JPG ወይም PNG ፋይል ይምረጡ:",
+        previewLabel: "የገቡት ምስል ቅድመ እይታ:",
+        previewPlaceholder: "ምስል የለም",
+        dataDimensionsTitle: "ልኬቶች (ስፋት x ቁመት):",
+        dataSizeTitle: "የፋይል መጠን:",
+        outputDataTitle: "የውጤት መረጃ (Output Data)",
+        outputDimensionsTitle: "ልኬቶች (ስፋት x ቁመት):",
+        outputSizeTitle: "የፋይል መጠን:",
+        section2Title: "2. ወደ ስዕል ይለውጡ (Art Conversion)",
+        styleInfo: "እባዎን ለማስኬድ መጀመሪያ ምስል ይስቀሉ።",
+        styleLineArt: "የመስመር ስዕል", stylePencil: "የእርሳስ ስዕል", styleWatercolor: "የውሃ ቀለም", styleCartoon: "ካርቱን", styleOil: "የዘይት ቀለም", styleBW: "ጥቁርና ነጭ", styleSepia: "ሴፒያ", stylePopArt: "የፖፕ ስዕል", stylePixelArt: "የፒክስል ስዕል", styleSynthwave: "ኒዮን ስታይል", styleGeometric: "ረቂቅ ጂኦሜትሪክ", styleFlatColor: "ጠፍጣፋ ቀለም/መለያየት", styleLayoutMap: "የአቀማመጥ/ፍሰት ካርታ", styleWireframe: "የሽቦ-ክፈፍ/አጽም", styleExploded: "የተበተነ እይታ", styleCrossSection: "የተቆረጠ/ውስጣዊ እይታ", styleDimensional: "የመለኪያ ስዕል", styleErgonomic: "የሰው-ልጅ ምቹነት ንድፍ", styleFMA: "የብልሽት መፍቻ/ትንተና ንድፍ", styleProcessOpt: "የአሰራር ፍሰትና ማሻሻያ ንድፍ", styleAssemblyCallout: "የክፍሎች ውህደት ስዕል ከመለያዎች ጋር", styleFunctionalBlock: "የስራ ስርዓት ፍሰት ዲያግራም", stylePnid: "የቧንቧ እና መሳሪያዎች ዲያግራም", stylePatentSketch: "የፈጠራ ዋና ክፍል ንድፍ",
+        section3Title: "3. የተለወጠው ምስል",
+        loadingTextArt: "በመቀየር ላይ... እባዎን ይጠብቁ።",
+        outputPlaceholder: "ውጤቱ እዚህ ይታያል",
+        downloadBtn: "አውርድ",
+        errorMsgArt: "ስህተት: ምስሉን መለወጥ አልተቻለም።",
+        section4Title: "4. ስዕል መግለጫ እና ትንተና",
+        analysisInfo: "የገቡትን ወይም የተለወጠውን ስዕል ባህሪያት፣ ቀለማት እና ይዘት ለመተንተን ይጠቀሙበት።",
+        analyzeBtn: "ስዕሉን ይተንትኑ (Analyze Image)",
+        loadingTextAnalysis: "ስዕሉን በማንበብ ላይ...",
+        analysisPlaceholder: "የስዕሉ ትንተና እዚህ ይታያል...",
+        errorMsgAnalysis: "ስህተት: የስዕሉን ትንተና ማግኘት አልተቻለም።",
+        structuredTitle: "የስዕል መረጃ ትንተና",
+        dimTitle: "የቁመት እና ስፉት ጥምርታ",
+        deviceTitle: "ግምታዊ መሣሪያ",
+        functionTitle: "የንድፍ ተግባር",
+        units: { px: "ፒክስል" },
+        workflowIntro: "የሰቀሉትን ምስል በመጠቀም ከቅድመ ንድፍ (Concept) እስከ መጨረሻው የምርት ዝግጅት ድረስ እንዴት መሄድ እንደሚችሉ የሚያሳይ መመሪያ። በእያንዳንዱ ደረጃ አስፈላጊውን የንድፍ ዘይቤ (Style) ይምረጡ።",
+        phase1Title: "ደረጃ 1: የፅንሰ-ሀሳብ ንድፍ እና ቅርፅ (Concept & Form)",
+        phase1Desc: "የመጀመሪያውን ሀሳብዎን እና ቅርፅዎን ይወስኑ። የነገሩን መሰረታዊ መዋቅር እና ስፋት ለመወሰን ያግዛል። *የፈጠራውን ዋና አካል በዚህ ደረጃ በመመዝገብ ይጠብቁ።*",
+        phase1Styles: "የሚመከሩ ቅጦች: *የፈጠራ ዋና ክፍል ንድፍ* (Patent Sketch) | *የመስመር ስዕል* (Line Art) | *የእርሳስ ስዕል* (Pencil Sketch) | *የሽቦ-ክፈፍ/አጽም* (Wireframe)",
+        phase2Title: "ደረጃ 2: ዝርዝር ምህንድስና እና ትንተና (Detail Analysis)",
+        phase2Desc: "ወደ ጥልቅ የቴክኒክ ትንተና ይሂዱ። የውስጥ አካላትን ውህደት፣ የስራ ፍሰትን፣ የመጠን መለኪያዎችን፣ የሰውን ምቹነት እና የብልሽት ስጋቶችን ይፈትሹ።",
+        phase2Styles: "የሚመከሩ ቅጦች: *የክፍሎች ውህደት ስዕል ከመለያዎች ጋር* (Assembly Callouts) | *የስራ ስርዓት ፍሰት ዲያግራም* (Functional Block) | *የመለኪያ ስዕል* (Dimensional) | *የተቆረጠ/ውስጣዊ እይታ* (Cross-Section) | *የተበተነ እይታ* (Exploded View) | *የሰው-ልጅ ምቹነት ንድፍ* (Ergonomic) | *የብልሽት መፍቻ/ትንተና ንድፍ* (FMA)",
+        phase3Title: "ደረጃ 3: ምርትና የአሰራር ማሻሻያ (Production & Optimization)",
+        phase3Desc: "ለምርት ዝግጅት እና የማምረቻውን ሂደት (Process) ለማሻሻል ያገለግላል። የማሽኖች አቀማመጥ፣ የፈሳሽ/ጋዝ ስርጭት እና የጥራት ቁጥጥር ይወሰናል።",
+        phase3Styles: "የሚመከሩ ቅጦች: *የቧንቧ እና መሳሪያዎች ዲያግራም* (P&ID) | *የአሰራር ፍሰትና ማሻሻያ ንድፍ* (Process Opt.) | *የአቀማመጥ/ፍሰት ካርታ* (Layout Map) | *ጠፍጣፋ ቀለም/መለያየት* (Flat Color/Separation)",
+    },
+    en: {
+        brandName: "MHA Converter",
+        langToggle: "አማርኛ",
+        section1Title: "1. Select Photo or Design",
+        fileInputLabel: "Please select a JPG or PNG file:",
+        previewLabel: "Input Image Preview:",
+        previewPlaceholder: "No Image",
+        dataDimensionsTitle: "Dimensions (Width x Height):",
+        dataSizeTitle: "File Size:",
+        outputDataTitle: "Output Data",
+        outputDimensionsTitle: "Dimensions (Width x Height):",
+        outputSizeTitle: "File Size:",
+        section2Title: "2. Convert to Design/Art (Image-to-Image)",
+        styleInfo: "Please upload an image first to process.",
+        styleLineArt: "Line Art", stylePencil: "Pencil Sketch", styleWatercolor: "Watercolor", styleCartoon: "Cartoon", styleOil: "Oil Painting", styleBW: "Black & White", styleSepia: "Sepia Tone", stylePopArt: "Pop Art", stylePixelArt: "Pixel Art (8-bit)", styleSynthwave: "Neon/Synthwave Style", styleGeometric: "Abstract Geometric", styleFlatColor: "Flat Color/Separation", styleLayoutMap: "Process/Layout Map", styleWireframe: "Wireframe/Skeleton", styleExploded: "Exploded View", styleCrossSection: "Cutaway/Internal View", styleDimensional: "Dimensional Sketch", styleErgonomic: "Ergonomic/Human-Centered Design", styleFMA: "Failure Mode/Maintenance Diagram", styleProcessOpt: "Process Flow & Optimization Diagram", styleAssemblyCallout: "Assembly Diagram with Callouts", styleFunctionalBlock: "Functional Block Diagram", stylePnid: "Piping & Instrumentation Diagram (P&ID)", stylePatentSketch: "Core Innovation Design (Patent Sketch)",
+        section3Title: "3. Transformed Image",
+        loadingTextArt: "Transforming... Please wait.",
+        outputPlaceholder: "The result will appear here",
+        downloadBtn: "Download",
+        errorMsgArt: "Error: Failed to transform the image.",
+        section4Title: "4. Design Description and Analysis",
+        analysisInfo: "Use this to analyze the features, colors, and content of the input or transformed image.",
+        analyzeBtn: "Analyze Image",
+        loadingTextAnalysis: "Reading the image...",
+        analysisPlaceholder: "The image analysis will appear here...",
+        errorMsgAnalysis: "Error: Failed to get image analysis.",
+        structuredTitle: "Design Information Analysis",
+        dimTitle: "Aspect Ratio",
+        deviceTitle: "Approximate Device",
+        functionTitle: "Design Function",
+        units: { px: "pixels" },
+        workflowIntro: "A guide on how to proceed from concept to final production using your uploaded image. Select the appropriate style (Style) for each phase.",
+        phase1Title: "Phase 1: Conceptual Design & Form (Concept & Form)",
+        phase1Desc: "Determine your initial idea and form. Helps define the basic structure and scale of the object. *Protect the core of your innovation by documenting it in this phase.*",
+        phase1Styles: "Recommended Styles: *Core Innovation Design (Patent Sketch)* | *Line Art* | *Pencil Sketch* | *Wireframe/Skeleton*",
+        phase2Title: "Phase 2: Detailed Engineering Analysis (Detail Analysis)",
+        phase2Desc: "Proceed to deep technical analysis. Check internal component integration, workflow, dimensioning, ergonomics, and failure risks.",
+        phase2Styles: "Recommended Styles: *Assembly Diagram with Callouts* | *Functional Block Diagram* | *Dimensional Sketch* | *Cutaway/Internal View* | *Exploded View* | *Ergonomic/Human-Centered Design* | *Failure Mode/Maintenance Diagram* (FMA)",
+        phase3Title: "Phase 3: Production & Optimization (Production & Optimization)",
+        phase3Desc: "Used for production preparation and optimizing the manufacturing process. Determines machine layout, fluid/gas distribution, and quality control.",
+        phase3Styles: "Recommended Styles: *Piping & Instrumentation Diagram (P&ID)* | *Process Flow & Optimization Diagram* (Process Opt.) | *Process/Layout Map* | *Flat Color/Separation*",
+    }
+};
+
+// --- Utility Functions ---
+
+const formatBytes = (bytes, decimals = 2) => {
+    if (bytes === 0) return '0 Bytes';
+    const k = 1024;
+    const dm = decimals < 0 ? 0 : decimals;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+};
+
+const fetchWithRetry = async (url, payload, maxRetries = 5) => {
+    for (let i = 0; i < maxRetries; i++) {
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (response.status === 429 && i < maxRetries - 1) {
+                const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                await new Promise(resolve => setTimeout(resolve, delay));
+                continue;
+            }
+
+            if (!response.ok) {
+                const errorBody = await response.text();
+                throw new Error(`API call failed with status ${response.status}: ${errorBody}`);
+            }
+            return response.json();
+        } catch (error) {
+            if (i === maxRetries - 1) {
+                console.error("API call failed after all retries:", error);
+                throw error;
+            }
+        }
+    }
+};
+
+const StyleButton = ({ label, prompt, onClick, disabled }) => (
+    <button
+        onClick={() => onClick(prompt)}
+        disabled={disabled}
+        className={`style-btn bg-indigo-600 text-white font-bold py-3 rounded-xl shadow-lg transition duration-200 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-xs md:text-sm lg:text-base border-4 border-white active:bg-indigo-800`}
+    >
+        {label}
+    </button>
+);
+
+// --- Main App Component ---
+
+const App = () => {
+    const [currentLanguage, setCurrentLanguage] = useState('am');
+    const t = translations[currentLanguage];
+
+    const [base64Image, setBase64Image] = useState(null);
+    const [base64ImageMimeType, setBase64ImageMimeType] = useState(null);
+    const [inputImageFile, setInputImageFile] = useState(null);
+    const [inputImageDimensions, setInputImageDimensions] = useState({ width: 0, height: 0 });
+
+    const [outputImageBase64, setOutputImageBase64] = useState(null);
+    const [outputImageMimeType, setOutputImageMimeType] = useState(null);
+    const [outputImageSize, setOutputImageSize] = useState(null);
+    const [outputImageDimensions, setOutputImageDimensions] = useState({ width: 0, height: 0 });
+
+    const [isProcessingArt, setIsProcessingArt] = useState(false);
+    const [isProcessingAnalysis, setIsProcessingAnalysis] = useState(false);
+    const [analysisResult, setAnalysisResult] = useState(null);
+    const [structuredAnalysis, setStructuredAnalysis] = useState(null);
+
+
+    // --- Handlers ---
+
+    const toggleLanguage = () => {
+        setCurrentLanguage(prev => prev === 'am' ? 'en' : 'am');
+        // Reset analysis placeholder text on language change
+        setAnalysisResult(null);
+        setStructuredAnalysis(null);
+    };
+
+    const handleImageUpload = (event) => {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        setInputImageFile(file);
+        setBase64Image(null);
+        setOutputImageBase64(null);
+        setAnalysisResult(null);
+        setStructuredAnalysis(null);
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const dataUrl = e.target.result;
+            const base64Parts = dataUrl.split(',');
+            setBase64ImageMimeType(base64Parts[0].match(/:(.*?);/)[1]);
+            setBase64Image(base64Parts[1]);
+
+            // Get dimensions
+            const tempImage = new Image();
+            tempImage.onload = function() {
+                setInputImageDimensions({ width: this.width, height: this.height });
+            };
+            tempImage.src = dataUrl;
+        };
+        reader.readAsDataURL(file);
+    };
+
+    const processImage = useCallback(async (stylePrompt) => {
+        if (!base64Image) {
+            console.error("No image uploaded.");
+            return;
+        }
+
+        setIsProcessingArt(true);
+        setOutputImageBase64(null);
+        setOutputImageSize(null);
+        setAnalysisResult(null);
+        setStructuredAnalysis(null);
+
+        const prompt = `Convert the uploaded image into an advanced, technical design sketch following the style of: ${stylePrompt}. Maintain the original object's identity but radically transform the visual presentation to fit the requested engineering or artistic style.`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:generateContent?key=${API_KEY}`;
+
+        const payload = {
+            contents: [{
+                parts: [
+                    { text: prompt },
+                    { inlineData: { mimeType: base64ImageMimeType, data: base64Image } }
+                ]
+            }],
+            generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+            systemInstruction: {
+                parts: [{ text: "You are an expert design converter. Your task is to transform the input image into a sophisticated technical diagram or art piece based on the user's specific style request. Focus on clarity, visual impact, and adherence to the requested style details (e.g., line art, cross-section, patent sketch)." }]
+            }
+        };
+
+        try {
+            const result = await fetchWithRetry(url, payload);
+            const candidate = result?.candidates?.[0];
+            const base64Data = candidate?.content?.parts?.find(p => p.inlineData)?.inlineData?.data;
+            const mimeType = candidate?.content?.parts?.find(p => p.inlineData)?.inlineData?.mimeType || 'image/png';
+            
+            if (base64Data) {
+                setOutputImageBase64(base64Data);
+                setOutputImageMimeType(mimeType);
+
+                // Calculate output dimensions and size
+                const dataUrl = `data:${mimeType};base64,${base64Data}`;
+                const tempImage = new Image();
+                tempImage.onload = function() {
+                    setOutputImageDimensions({ width: this.width, height: this.height });
+                };
+                tempImage.src = dataUrl;
+                
+                // Estimate size (approximation in KB)
+                const estimatedSize = Math.ceil(base64Data.length * 0.75 / 1024);
+                setOutputImageSize(estimatedSize);
+
+            } else {
+                console.error("No image data in response.", result);
+                setOutputImageBase64(t.errorMsgArt); // Use error message as placeholder content temporarily
+            }
+        } catch (error) {
+            console.error("Image Processing API Error:", error);
+            setOutputImageBase64(t.errorMsgArt);
+        } finally {
+            setIsProcessingArt(false);
+        }
+    }, [base64Image, base64ImageMimeType, t]);
+    
+    const readDesign = useCallback(async () => {
+        const imageToAnalyze = outputImageBase64 || base64Image;
+        const mimeTypeToAnalyze = outputImageMimeType || base64ImageMimeType;
+
+        if (!imageToAnalyze) {
+            console.error("No image available for analysis.");
+            return;
+        }
+
+        setIsProcessingAnalysis(true);
+        setAnalysisResult(t.loadingTextAnalysis);
+        setStructuredAnalysis(null);
+
+        const prompt = `Analyze this image in detail. Focus on:
+1. Identifying the core device or object, and its primary function.
+2. Estimating the aspect ratio (width:height) and suggesting the most appropriate real-world units (mm, cm, or m) based on the subject's context (e.g., small part -> mm, large machine -> m).
+3. Providing a descriptive analysis of the design's features, visual style, and potential purpose in a professional tone, suitable for an engineering report.
+
+Format the entire output strictly in Markdown. Start with a structured key-value list block, followed by a detailed paragraph. Do not include any text before the key-value block.
+
+## Structured Data
+- Aspect Ratio: [e.g., 4:3, 1:1]
+- Approximate Device/Object: [e.g., Industrial Pump, Mobile Phone, Car Part, Abstract Art]
+- Suggested Real-World Unit: [mm, cm, or m, or N/A]
+
+## Detailed Analysis
+[Detailed Descriptive Analysis Paragraph here...]`;
+        
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${TEXT_MODEL}:generateContent?key=${API_KEY}`;
+
+        const payload = {
+            contents: [{
+                parts: [
+                    { text: prompt },
+                    { inlineData: { mimeType: mimeTypeToAnalyze, data: imageToAnalyze } }
+                ]
+            }],
+            systemInstruction: {
+                parts: [{ text: "You are an expert industrial design analyst. Analyze the provided image and give a professional, structured assessment of the object, its function, and design characteristics. You must follow the user's requested output format exactly." }]
+            }
+        };
+
+        try {
+            const result = await fetchWithRetry(url, payload);
+            const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+            if (text) {
+                // Regex to extract structured data
+                const structuredMatch = text.match(/## Structured Data\n- Aspect Ratio: (.*?)\n- Approximate Device\/Object: (.*?)\n- Suggested Real-World Unit: (.*?)\n\n## Detailed Analysis/s);
+                const descriptiveText = text.replace(/## Structured Data.*## Detailed Analysis\n/s, '').trim();
+
+                if (structuredMatch) {
+                    setStructuredAnalysis({
+                        ratio: structuredMatch[1].trim(),
+                        device: structuredMatch[2].trim(),
+                        unit: structuredMatch[3].trim(),
+                    });
+                }
+                setAnalysisResult(descriptiveText);
+            } else {
+                setAnalysisResult(t.errorMsgAnalysis);
+            }
+        } catch (error) {
+            console.error("Analysis API Error:", error);
+            setAnalysisResult(t.errorMsgAnalysis);
+        } finally {
+            setIsProcessingAnalysis(false);
+        }
+    }, [base64Image, base64ImageMimeType, outputImageBase64, outputImageMimeType, t]);
+
+    const downloadImage = () => {
+        if (!outputImageBase64 || !outputImageMimeType) return;
+
+        const link = document.createElement('a');
+        link.href = `data:${outputImageMimeType};base64,${outputImageBase64}`;
+        
+        const baseName = outputImageMimeType.includes('png') ? 'mha_design' : 'mha_design';
+        const extension = outputImageMimeType.includes('png') ? 'png' : 'jpeg';
+        link.download = `${baseName}_${new Date().getTime()}.${extension}`;
+        
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    };
+
+    // --- Component JSX ---
+
+    const Loader = ({ text, color }) => (
+        <div className="flex flex-col items-center justify-center min-h-24 p-4">
+            <div className="loader ease-linear rounded-full border-4 border-gray-200 h-10 w-10 mb-2 border-t-indigo-500 animate-spin"></div>
+            <p className={`font-semibold text-sm ${color}`}>{text}</p>
+        </div>
+    );
+
+    const Card = ({ title, children, borderStyle }) => (
+        <div className={`p-4 md:p-6 mb-6 md:mb-8 border-t-4 ${borderStyle} transition-shadow duration-300 bg-white rounded-xl shadow-lg`}>
+            <h2 className="text-xl md:text-2xl font-bold text-gray-800 mb-3 border-b pb-2">{title}</h2>
+            {children}
+        </div>
+    );
+
+    const styleCategories = [
+        {
+            title: "የፅንሰ-ሀሳብ ንድፍ (Concept & Form)",
+            styles: [
+                { id: "style-patent-sketch", label: t.stylePatentSketch, prompt: 'a clean, simple line drawing in the style of a conceptual patent sketch, highlighting the novel and inventive core of the machine using abstract labels and arrows to describe function and unique motion, and providing only essential cross-sections to reveal the innovative feature. Use high contrast black lines on white background.' },
+                { id: "style-lineart", label: t.styleLineArt, prompt: 'a clean, minimalist black and white line art drawing with no shading' },
+                { id: "style-pencil", label: t.stylePencil, prompt: 'a detailed and realistic pencil sketch' },
+                { id: "style-wireframe", label: t.styleWireframe, prompt: 'a minimal structural wireframe or skeleton outline focusing only on the edges and volumetric forms of objects, ideal for spatial analysis and structural integrity checks.' },
+            ]
+        },
+        {
+            title: "ዝርዝር ምህንድስና ትንተና (Detail Analysis)",
+            styles: [
+                { id: "style-assembly-callout", label: t.styleAssemblyCallout, prompt: 'a detailed, three-dimensional engineering assembly diagram with numbered callouts and leader lines pointing to each component (motor, bolt, bearing, casing) as if preparing an assembly manual. Use clean white background and clear technical font.' },
+                { id: "style-functional-block", label: t.styleFunctionalBlock, prompt: 'a simplified, high-level functional block diagram showing the main systems and subsystems (motor, gearbox, sensor) of the machine connected by labeled arrows indicating energy or data flow. Use distinct, solid color blocks for clarity.' },
+                { id: "style-dimensional", label: t.styleDimensional, prompt: 'a clean, two-dimensional engineering sketch focused on key dimensions and annotations, removing photorealistic details and highlighting major measurement lines for manufacturing purposes.' },
+                { id: "style-crosssection", label: t.styleCrossSection, prompt: 'an engineering cross-section or cutaway view revealing the internal mechanisms and structural layers of the machinery, using distinct colors to differentiate internal components and highlighting mechanical paths.' },
+                { id: "style-exploded", label: t.styleExploded, prompt: 'an engineering exploded view diagram showing machine components separated but aligned to indicate assembly order, using clean lines and labels for each part.' },
+                { id: "style-ergonomic", label: "የሰው-ልጅ ምቹነት ንድፍ (Ergonomic)", prompt: 'an engineering diagram focusing on the ergonomic relationship between the human operator and the machine interface, highlighting control panel reach, safety zones, visibility, and optimal working posture, using human scale figures.' },
+                { id: "style-fma", label: t.styleFMA, prompt: 'an engineering diagram highlighting critical components, potential failure modes (FMA), and maintenance access points, using color-coding (red for critical, yellow for routine) to denote severity or inspection frequency.' },
+            ]
+        },
+        {
+            title: "ምርትና የአሰራር ማሻሻያ (Production & Optimization)",
+            styles: [
+                { id: "style-pnid", label: t.stylePnid, prompt: 'a stylized Piping and Instrumentation Diagram (P&ID) where the input image is converted into a schematic showing fluid paths, valves, pumps, and control loops using standard ISA symbols for process safety and analysis.' },
+                { id: "style-process-opt", label: t.styleProcessOpt, prompt: 'a simplified process flow diagram focusing on the sequence of operations, identifying bottlenecks, material handling paths, and quality control points for optimization analysis.' },
+                { id: "style-layoutmap", label: t.styleLayoutMap, prompt: 'a simplified, high-contrast, geometric layout map with clear boundaries and distinct, solid color zones for industrial layout planning and process flow analysis.' },
+                { id: "style-flatcolor", label: t.styleFlatColor, prompt: 'a highly simplified, posterized graphic design with flat, distinct colors, clearly separating different objects and layers for vector tracing' },
+            ]
+        },
+        {
+            title: "ጥበባዊ ቅጦች (Artistic Styles)",
+            styles: [
+                { id: "style-watercolor", label: t.styleWatercolor, prompt: 'a vibrant watercolor painting' },
+                { id: "style-cartoon", label: t.styleCartoon, prompt: 'a bold, clean cartoon or comic book style' },
+                { id: "style-oil", label: t.styleOil, prompt: 'an oil painting with visible brush strokes' },
+                { id: "style-bw", label: t.styleBW, prompt: 'a simple, high-contrast black and white sketch' },
+                { id: "style-sepia", label: t.styleSepia, prompt: 'a vintage photo in sepia tone' },
+                { id: "style-popart", label: t.stylePopArt, prompt: 'a bright, high-contrast pop art style with Ben-Day dots' },
+                { id: "style-pixelart", label: t.stylePixelArt, prompt: 'a low-resolution, 8-bit pixel art style' },
+                { id: "style-synthwave", label: t.styleSynthwave, prompt: 'a vibrant, neon-lit synthwave style with glowing lines' },
+                { id: "style-geometric", label: t.styleGeometric, prompt: 'an abstract geometric mosaic using triangles and sharp lines' },
+            ]
+        }
+    ];
+
+    return (
+        <div className="p-4 bg-gray-50 min-h-screen">
+            {/* CORRECTED: Removed non-standard 'jsx' and 'global' attributes */}
+            <style>{`
+                /* Global Mobile-First Styles */
+                body {
+                    font-family: 'Inter', sans-serif;
+                    background-color: #eef2ff; /* Light, clean background */
+                }
+                .style-btn {
+                    transition: transform 0.2s, box-shadow 0.2s;
+                    box-shadow: 0 3px #3730a3; 
+                }
+                .style-btn:hover:not(:disabled) {
+                    transform: translateY(-2px);
+                    box-shadow: 0 5px #3730a3;
+                }
+                .style-btn:active:not(:disabled) {
+                    transform: translateY(1px);
+                    box-shadow: 0 1px #3730a3;
+                }
+            `}</style>
+            
+            <div className="w-full max-w-xl mx-auto">
+                {/* HEADER */}
+                <header className="flex justify-between items-center my-4 p-3 bg-lime-50 rounded-xl shadow-md border-b-2 border-indigo-500/50">
+                    <div className="flex items-center">
+                        <span className="text-2xl font-extrabold text-gray-800 tracking-wider">{t.brandName}</span>
+                    </div>
+                    <button onClick={toggleLanguage}
+                            className="bg-indigo-100 text-indigo-700 font-semibold text-sm py-1.5 px-3 rounded-full transition duration-150 hover:bg-indigo-200 shadow-inner">
+                        {t.langToggle}
+                    </button>
+                </header>
+
+                {/* 1. FILE INPUT */}
+                <Card title={t.section1Title} borderStyle="border-indigo-500">
+                    <label htmlFor="image-input-mobile" className="block text-sm font-medium text-gray-700 mb-2">
+                        {t.fileInputLabel}
+                    </label>
+                    <input 
+                        type="file" 
+                        id="image-input-mobile" 
+                        accept="image/jpeg, image/png" 
+                        onChange={handleImageUpload}
+                        className="w-full text-sm text-gray-500
+                                  file:mr-4 file:py-2 file:px-4
+                                  file:rounded-full file:border-0
+                                  file:text-sm file:font-semibold
+                                  file:bg-indigo-50 file:text-indigo-700
+                                  hover:file:bg-indigo-100 mb-4 cursor-pointer"
+                    /> 
+
+                    <div className="mt-3 p-3 border-2 border-dashed border-indigo-300 bg-indigo-50/50 rounded-xl flex flex-col items-center">
+                        {base64Image && inputImageFile && (
+                            <div className="w-full text-left p-2 rounded-lg bg-white shadow-sm mb-3 text-xs">
+                                <p className="font-semibold text-gray-800">{t.dataDimensionsTitle} {inputImageDimensions.width} x {inputImageDimensions.height} {t.units.px}</p>
+                                <p className="font-semibold text-gray-800">{t.dataSizeTitle} {formatBytes(inputImageFile.size)}</p>
+                            </div>
+                        )}
+                        <p className="text-gray-600 mb-2 font-medium text-sm">{t.previewLabel}</p>
+                        <img 
+                            src={base64Image ? `data:${base64ImageMimeType};base64,${base64Image}` : `https://placehold.co/200x150/e0e7ff/4338ca?text=${t.previewPlaceholder.replace(/ /g, '%20')}`} 
+                            alt={t.previewPlaceholder} 
+                            className="rounded-lg shadow-lg max-h-48 w-auto object-contain transition-all duration-300 border border-gray-200"
+                        />
+                    </div>
+                </Card> 
+
+                {/* 2. STYLE SELECTION */}
+                <Card title={t.section2Title} borderStyle="border-teal-500">
+                    {!base64Image && (
+                        <p className="text-sm text-red-600 mb-4 font-semibold p-2 bg-red-50 rounded-lg border border-red-200">
+                            {t.styleInfo}
+                        </p>
+                    )}
+                    
+                    {styleCategories.map((category, index) => (
+                        <div key={index} className="mb-6">
+                            <h3 className="text-base font-bold text-teal-700 border-b border-teal-200 mb-3 pb-1">{category.title}</h3>
+                            <div className="grid grid-cols-2 gap-2">
+                                {category.styles.map(style => (
+                                    <StyleButton
+                                        key={style.id}
+                                        label={style.label}
+                                        prompt={style.prompt}
+                                        onClick={processImage}
+                                        disabled={!base64Image || isProcessingArt}
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                    ))}
+                </Card>
+
+                {/* 3. OUTPUT */}
+                <Card title={t.section3Title} borderStyle="border-green-500">
+                    <div className="flex flex-col items-center justify-center min-h-56 p-3 border-2 border-dashed border-green-300 bg-green-50/50 rounded-xl">
+                        {isProcessingArt ? (
+                            <Loader text={t.loadingTextArt} color="text-green-600" />
+                        ) : outputImageBase64 ? (
+                            <div className="flex flex-col items-center w-full">
+                                {outputImageBase64 !== t.errorMsgArt ? (
+                                    <>
+                                        <img id="output-image" 
+                                            src={`data:${outputImageMimeType};base64,${outputImageBase64}`} 
+                                            alt={t.section3Title} 
+                                            className="rounded-lg shadow-xl max-h-64 w-auto object-contain transition-all duration-300 border border-gray-300"
+                                        />
+                                        <div className="w-full text-left p-2 rounded-lg bg-white shadow-sm mt-3 text-xs">
+                                            <h3 className="font-bold text-green-700 mb-1 border-b pb-0.5">{t.outputDataTitle}</h3>
+                                            <p className="font-semibold text-gray-800">{t.outputDimensionsTitle} {outputImageDimensions.width} x {outputImageDimensions.height} {t.units.px}</p>
+                                            <p className="font-semibold text-gray-800">{t.outputSizeTitle} ~{outputImageSize} KB (Estimated)</p>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <p className="text-red-500 font-semibold p-3">{t.errorMsgArt}</p>
+                                )}
+                            </div>
+                        ) : (
+                            <p className="text-gray-500 italic p-4">{t.outputPlaceholder}</p>
+                        )}
+                    </div>
+                    
+                    <div className="mt-4 flex justify-center">
+                        <button onClick={downloadImage}
+                                disabled={!outputImageBase64 || outputImageBase64 === t.errorMsgArt}
+                                className="w-full bg-green-600 text-white font-bold py-3 rounded-full shadow-lg transition duration-200 hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-[1.01]">
+                            {t.downloadBtn}
+                        </button>
+                    </div>
+                </Card>
+
+                {/* 4. ANALYSIS */}
+                <Card title={t.section4Title} borderStyle="border-purple-500">
+                    <p className="text-sm text-purple-600 mb-4 font-medium">{t.analysisInfo}</p>
+                    
+                    <button onClick={readDesign}
+                            disabled={!base64Image || isProcessingAnalysis}
+                            className="w-full bg-purple-600 text-white font-bold py-3 rounded-xl shadow-lg transition duration-200 hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-[1.01]">
+                        {t.analyzeBtn}
+                    </button>
+                    
+                    <div className="mt-4 p-4 bg-gray-50 border border-gray-200 rounded-xl min-h-24">
+                        {isProcessingAnalysis ? (
+                            <Loader text={t.loadingTextAnalysis} color="text-purple-600" />
+                        ) : analysisResult ? (
+                            <>
+                                {structuredAnalysis && (
+                                    <div className="mb-4 p-3 border rounded-lg bg-white shadow-inner text-sm">
+                                        <h3 className="text-sm font-bold text-gray-800 mb-1 border-b pb-1">{t.structuredTitle}</h3>
+                                        <p className="mb-0.5"><span className="font-bold">{t.dimTitle}:</span> {structuredAnalysis.ratio}</p>
+                                        <p className="mb-0.5"><span className="font-bold">{t.deviceTitle}:</span> {structuredAnalysis.device}</p>
+                                        <p><span className="font-bold">{t.functionTitle}:</span> {structuredAnalysis.unit}</p>
+                                    </div>
+                                )}
+                                <p className="text-gray-700 whitespace-pre-wrap text-sm">{analysisResult.startsWith("ስህተት") || analysisResult.startsWith("Error") ? analysisResult : analysisResult}</p>
+                            </>
+                        ) : (
+                            <p className="text-gray-500 italic text-sm">{t.analysisPlaceholder}</p>
+                        )}
+                    </div>
+                </Card>
+                
+                {/* 5. WORKFLOW GUIDE (Note: t.section5Title was missing in translation data, using a default title for now) */}
+                <Card title={t.section4Title.replace('ትንተና', 'የአሰራር መመሪያ')} borderStyle="border-orange-500"> 
+                    <p className="text-gray-700 mb-4 text-sm">{t.workflowIntro}</p>
+
+                    {[
+                        { title: t.phase1Title, desc: t.phase1Desc, styles: t.phase1Styles },
+                        { title: t.phase2Title, desc: t.phase2Desc, styles: t.phase2Styles },
+                        { title: t.phase3Title, desc: t.phase3Desc, styles: t.phase3Styles },
+                    ].map((phase, index) => (
+                        <div key={index} className="workflow-step border-l-4 border-orange-500 pl-3 mb-4">
+                            <h3 className="text-base font-bold text-orange-700 mb-1">{phase.title}</h3>
+                            <p className="text-gray-600 text-xs mb-2" dangerouslySetInnerHTML={{ __html: phase.desc }} />
+                            <div className="text-xs font-mono bg-orange-100 p-2 rounded-md shadow-inner">
+                                {phase.styles}
+                            </div>
+                        </div>
+                    ))}
+                </Card>
+            </div>
+            
+            {/* FOOTER */}
+            <footer className="w-full max-w-xl mx-auto mt-6 pt-4 border-t border-gray-300 text-center">
+                <p className="text-gray-500 text-xs">
+                    © {new Date().getFullYear()} coprt.MHA. {currentLanguage === 'am' ? 'ሁሉም መብቶች የተጠበቁ ናቸው።' : 'All rights reserved.'}
+                </p>
+            </footer>
+        </div>
+    );
+};
+
+export default App;
